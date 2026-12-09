@@ -2,8 +2,14 @@
 # Keyboard driving in ONE terminal: robot launch in the background + dead-man teleop in front.
 #
 #   bash setup/drive.sh                 # launch (motors + Pico) -> teleop; quit with x or Ctrl-C
-#   bash setup/drive.sh --record        # + rosbag of the drive in data/drive/<time>/bag
-#   bash setup/drive.sh --imu           # + UM7
+#   bash setup/drive.sh --record        # + Pico power node + rosbag of the drive in data/drive/<time>/bag
+#   bash setup/drive.sh --imu           # + UM7 (read only)
+#   bash setup/drive.sh --power         # + Pico power node without a bag
+#
+# Before the launch it checks both MD400s and clears a latched alarm (e.g. OVER_LOAD after a
+# hard turn, T20261006-07/09): if one side stops during a demo, quit with x and start again.
+# The Pico power node is off unless --record/--power (not needed to drive; a hung Pico must not
+# matter, 2026-12-09).
 #
 # Keys (hold to drive, release = ramped stop): w/s forward/back, a/d turn in place, q/e forward
 # while turning (radius 0.6 m), space/Esc stop, +/- speed scale, x quit. Speeds 0.15 m/s and
@@ -16,12 +22,13 @@ cd "$(dirname "$0")/.."
 source setup/env.sh          # before set -u: the ROS setup scripts read unset variables
 set -u
 
-record=0; imu=false
+record=0; imu=false; power=false
 for a in "$@"; do
   case "$a" in
-    --record) record=1 ;;
+    --record) record=1; power=true ;;
     --imu) imu=true ;;
-    *) echo "unknown option $a (use --record, --imu)"; exit 2 ;;
+    --power) power=true ;;
+    *) echo "unknown option $a (use --record, --imu, --power)"; exit 2 ;;
   esac
 done
 
@@ -30,10 +37,37 @@ if pgrep -f '[r]os2_control_node' > /dev/null; then
   exec ros2 run oroha_teleop deadman_teleop
 fi
 
+echo "checking the motor drivers ..."
+if ! python3 - <<'PY'
+import sys, time
+from mdrobot import SingleMotorDriver, active_bits, STATUS1_BIT_NAMES
+ok = True
+for sid, side in ((1, "RIGHT"), (2, "LEFT")):
+    try:
+        with SingleMotorDriver.open("/dev/oroha_md400", slave_id=sid, timeout=0.3) as d:
+            m = d.read_monitor()
+            if m.status.raw:
+                d.reset_alarm()
+                time.sleep(0.3)
+                after = d.read_monitor().status.raw
+                print(f"  {side}: alarm {active_bits(m.status.raw, STATUS1_BIT_NAMES)} -> reset -> "
+                      f"{active_bits(after, STATUS1_BIT_NAMES) or 'OK'}")
+                ok &= after == 0
+            else:
+                print(f"  {side}: OK")
+    except Exception as e:  # noqa: BLE001
+        print(f"  {side}: no answer ({type(e).__name__}) — motor power on? RS485 plugged?")
+        ok = False
+sys.exit(0 if ok else 1)
+PY
+then
+  echo "motor drivers not ready — fix the above and start again"; exit 1
+fi
+
 stamp=$(date +%Y%m%d_%H%M%S)
 dir=data/drive/$stamp; mkdir -p "$dir"
 echo "starting the robot launch (log $dir/launch.log) ..."
-lpid=$(setup/bg.sh "$dir/launch.log" ros2 launch oroha_bringup robot.launch.py imu:=$imu)
+lpid=$(setup/bg.sh "$dir/launch.log" ros2 launch oroha_bringup robot.launch.py imu:=$imu power:=$power)
 bpid=""
 
 cleanup() {

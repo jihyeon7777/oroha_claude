@@ -85,3 +85,7 @@
 - **T20261008-04**: IMU 축 x앞·y왼·z위(데이터 확인, URDF 주석), 추출 요약에 정지 구간 바이어스 차감 자이로 yaw, 논문 묶음 `paper_export/20261008_162817`(14 실행, 검증 OK). 외부 백업 미정.
 - 백업: GitHub `jihyeon7777/oroha_claude`(public)을 `origin`으로 연결, 사용자가 jihyeon7777 토큰으로 push(main 9a66701). 녹화·논문 묶음 압축(16.5 MB·37.2 MB)과 `setup/release_upload.py` 준비 — 릴리스 생성은 Claude 권한 정책상 사용자가 실행. `records/backup.md`.
 - 백업 완료: GitHub 릴리스 `data-20261008`(논문 묶음 16.5 MB·원본 녹화 37.2 MB) — 공개 주소로 다시 받아 체크섬 OK.
+
+## 2026-12-09 (KST)
+
+- 시연 준비: `setup/drive.sh`가 시작 때 MD400 상태 확인·알람 자동 해제, Pico 계측 노드는 `--record`/`--power`일 때만(Pico 무응답 — USB 재연결 필요, 주행과 무관). TTY 없는 셸에서 점검·런치·안전 정지 확인. `docs/operation.md` 시연 절차.
