@@ -41,10 +41,14 @@ echo "checking the motor drivers ..."
 if ! python3 - <<'PY'
 import sys, time
 from mdrobot import SingleMotorDriver, active_bits, STATUS1_BIT_NAMES
+from mdrobot import registers as reg
 ok = True
+estop = []
 for sid, side in ((1, "RIGHT"), (2, "LEFT")):
     try:
         with SingleMotorDriver.open("/dev/oroha_md400", slave_id=sid, timeout=0.3) as d:
+            if (d.client.read_register(reg.PID_DI) & 0x14) != 0x14:   # DIR + START_STOP gates open
+                estop.append(side)
             m = d.read_monitor()
             if m.status.raw:
                 d.reset_alarm()
@@ -58,6 +62,9 @@ for sid, side in ((1, "RIGHT"), (2, "LEFT")):
     except Exception as e:  # noqa: BLE001
         print(f"  {side}: no answer ({type(e).__name__}) — motor power on? RS485 plugged?")
         ok = False
+if estop:
+    print(f"  E-STOP IS PRESSED ({' + '.join(estop)} gate open): release it (twist/pull), then start again")
+    ok = False
 sys.exit(0 if ok else 1)
 PY
 then
